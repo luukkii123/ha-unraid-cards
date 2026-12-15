@@ -10,7 +10,8 @@ nach /work, Symboldatei nach /mdi.json; das Image braucht Python-Playwright 1.62
       --entrypoint python3 <image-mit-playwright> \
       /repo/docs/render/vorschau.py /repo/dist/unraid-cards.js /mdi.json /out
 
-Die Symboldatei hat das Format ``{"mdi:name": "<svg path d>"}`` und liegt
+Die Symboldatei ist ``hacs/docs/render/mdi-pfade.json`` (Tabelle unter ``pfade``) oder direkt
+``{"mdi:name": "<svg path d>"}``; sie liegt
 bewusst außerhalb des Repos (Material Design Icons, Apache 2.0); im Repo
 liegen nur die gerenderten PNGs. Der ``ha-icon``-Stub zeichnet daraus ein
 echtes 24×24-SVG mit ``fill:currentColor`` in ``--mdc-icon-size``. Fehlt ein
@@ -37,7 +38,8 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 from regeln import THEMA_CSS  # noqa: E402  (hell/dunkel wie in den Renderskripten)
 
 BUNDLE = pathlib.Path(sys.argv[1])
-MDI = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+_MDI = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+MDI = _MDI.get("pfade", _MDI)  # hacs/docs/render/mdi-pfade.json keeps the table under "pfade"
 OUT = pathlib.Path(sys.argv[3] if len(sys.argv) > 3 else "/tmp/vorschau-out")
 OUT.mkdir(parents=True, exist_ok=True)
 ORIGIN = "http://karten.test"
@@ -95,9 +97,51 @@ def docker_attrappe():
     return devices, entities
 
 
+def telemetrie_attrappe():
+    """Erfundene Dashboard-Telemetrie (schema 1) am Server „Tower“, Felder wie tests/familie-attrappe.js.
+
+    Ohne sie zeigte jede Kachel den Hinweis „Unraid SSH auf 0.9 oder neuer aktualisieren“.
+    """
+    gib = 1024 ** 3
+
+    def sensor(key, attrs):
+        eid = "sensor.tower_dashboard_" + key
+        return {"entity_id": eid, "domain": "sensor",
+                "registry": {"entity_id": eid, "unique_id": "e1_dashboard_" + key, "platform": "unraid_ssh",
+                             "config_entry_id": "e1", "device_id": "srv", "disabled_by": None, "hidden_by": None,
+                             "entity_category": None, "labels": []},
+                "attributes": {"schema_version": 1, "sampled_at": {"dash_" + key: 1792749600.0}, "failed_sections": [], **attrs},
+                "state": "ok", "platform": "unraid_ssh", "config_entry_id": "e1", "device_id": "srv", "labels": [],
+                "manufacturer": "Lime Technology", "model": "Unraid", "entity_category": None}
+
+    def pool(name, members, total, used):
+        return {"name": name, "filesystem": "btrfs", "state": "online", "members": members,
+                "total_bytes": total * gib, "used_bytes": used * gib, "free_bytes": (total - used) * gib}
+
+    return [
+        sensor("cpu", {"cores": [{"id": i, "percent": p} for i, p in enumerate([31, 12, 44, 8, 27, 19, 35, 16])],
+                       "packages": [{"id": "package-0", "power_w": 42, "source": "rapl"}]}),
+        sensor("hardware", {"hardware": {"board_vendor": "Beispiel", "board_name": "Mainboard B1", "board_version": "Rev 1.0",
+                                         "bios_vendor": "Beispiel", "bios_version": "1.2", "bios_date": "2026-03-01",
+                                         "product_name": "Tower", "cpu_model": "Beispiel-Prozessor 8 Kerne"},
+                            "registration": "Pro", "gpus": [{"index": 0, "model": "Beispiel-GPU", "driver_version": "550.0"}]}),
+        sensor("memory", {"memory": {"total_bytes": 32 * gib, "available_bytes": 11 * gib, "free_bytes": 4 * gib,
+                                     "cache_bytes": 7 * gib, "buffers_bytes": 0, "system_bytes": 21 * gib}}),
+        sensor("storage", {"docker_mode": "image",
+                           "filesystems": [{"kind": k, "total_bytes": t * gib, "used_bytes": u * gib, "free_bytes": (t - u) * gib,
+                                            "percent": round(100 * u / t)} for k, t, u in (("boot", 32, 1), ("log", 1, 0.2), ("docker_vdisk", 100, 38))],
+                           "pools": [pool("cache", ["cache"], 1000, 450), pool("raid", ["raid", "raid2"], 2000, 1200)]}),
+        sensor("interfaces", {"interfaces": [{"id": "657468", "name": "eth0", "kind": "physical", "state": "up", "mtu": 1500,
+                                              "speed_mbps": 1000, "rx_bytes_s": 120000, "tx_bytes_s": 34000}]}),
+        sensor("shares", {"shares": [{"name": "appdata", "exported": False, "security": "private", "streams": 0}]}),
+        sensor("vms", {"vms": [{"name": "Windows 11", "host_cpu_percent": 36, "net_rx_bytes_s": 2048, "net_tx_bytes_s": 512,
+                                "disk_read_bytes_s": 0, "disk_write_bytes_s": 4096}]}),
+    ]
+
+
 d, e = docker_attrappe()
 ATTRAPPE["voll"]["devices"] += d
-ATTRAPPE["voll"]["entities"] += e
+ATTRAPPE["voll"]["entities"] += e + telemetrie_attrappe()
 
 SEITE = """<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
