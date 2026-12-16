@@ -173,6 +173,8 @@ Ergebnisse landen in `docs/render/ergebnis/` (nicht im Repo).
 
 ## Geprüft
 
+**17.12.2026 · 0.10.2, M55-Spielraum (Tag `v0.10.2`)** — geteilte Blöcke ohne Kommentare eingebettet, Zierlinien aus Kommentaren; acorn-AST vorher/nachher gleich bis auf Version (und Kernstempel). Abschlusslauf `karten-20261217-000912-75d7d6` 49/49 grün (1747 Node-Tests), `--beleg-pruefen` gleich (b28401b30b05); Bildvergleich Volllauf vorher `karten-20261216-222724-ae04f0` gegen nachher `karten-20261216-230140-beb75b`: 3055/3055 Bilder pixelgleich.
+
 **24.11.2026 · 0.10.1, Abschlusstor (#1344, Tag `v0.10.1`)** — Kern 1.5.2 (M50). Abschlusslauf `karten-20261124-142858-03d3e9` 58/58 grün (Vorlauf 135414 nur wegen Vacuum-Lastmessung bei Last ≈ 11 rot), Bildprüfung ok, Beleg gleich.
 
 **24.11.2026 · 0.10.0, Nachholetappe J2 (#1344, Tag `v0.10.0`)** — Kern 1.5.1 (M9), alle Dialoge und Editoren bei 360/390 (M76), Kontrast-Helfer als Hilfsmodul (M26). Abschlusslauf `karten-20261124-124054-53d328` 58/58 grün, Bildprüfung ok, Beleg gleich.
