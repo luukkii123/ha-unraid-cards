@@ -34,7 +34,7 @@ test('Server: Uhr-Intervall wird beim Trennen geräumt', () => {
 test('Kachel-Editor: Labels/Helper aus den Texten, value-changed → config-changed', () => {
   const { BuschUnraidServerCardEditor } = ladeKarte(['BuschUnraidServerCardEditor'], { CustomEvent: class { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } } });
   const e = new BuschUnraidServerCardEditor(); e.hass = { locale: { language: 'de' } }; e.setConfig({ type: 'custom:busch-unraid-server-card' });
-  const form = e.querySelector('ha-form'); assert.ok(form); assert.deepEqual(form.schema.map(s => s.name), ['device_id', 'title', 'visible_items', 'collapsed_items', 'admin_actions']);
+  const form = e.querySelector('ha-form'); assert.ok(form); assert.deepEqual(form.schema.map(s => s.name), ['device_id', 'title', 'visible_items', 'collapsed_items', 'show_refresh', 'admin_actions']);
   assert.ok(form.data.visible_items.includes('clock')); assert.equal(form.computeLabel({ name: 'visible_items' }), 'Angezeigt'); assert.match(form.computeHelper({ name: 'visible_items' }), /Vorgabe/);
   for (const fn of form.listeners['value-changed']) fn({ stopPropagation() {}, detail: { value: { ...form.data, visible_items: form.data.visible_items.filter(id => id !== 'clock') } } });
   assert.equal(e.event.type, 'config-changed'); assert.ok(!e.event.detail.config.visible_items.includes('clock')); assert.equal(e.event.detail.config.type, 'custom:busch-unraid-server-card');

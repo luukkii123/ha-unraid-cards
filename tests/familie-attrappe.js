@@ -137,7 +137,7 @@ function dashboardFixture({ legacy = false, second = false, partial = false } = 
     dashboard('shares', { shares: [{ name: 'documents', exported: true, security: 'private', streams: 0 }] });
     dashboard('vms', { vms: [{ name: 'Example guest', host_cpu_percent: 31.25, net_rx_bytes_s: 1024, net_tx_bytes_s: 0, disk_read_bytes_s: null, disk_write_bytes_s: 4096 }] });
     add('disk_smart_disk1', 'warning', { sampled_at: 1767351600, source: 'emhttp_cache', stale: true, details: [{ field: 'Example health counter', value: 4 }] }, 'disk');
-    for (const suffix of ['server_reboot', 'server_shutdown', 'array_start', 'array_stop', 'parity_start', 'parity_pause', 'parity_resume', 'parity_cancel', 'spindown_all', 'mover_start']) add(suffix, 'unknown', {}, 'demo', 'example-entry', 'button');
+    for (const suffix of ['server_reboot', 'server_shutdown', 'array_start', 'array_stop', 'parity_start', 'parity_pause', 'parity_resume', 'parity_cancel', 'spindown_all', 'mover_start', 'refresh']) add(suffix, 'unknown', {}, 'demo', 'example-entry', 'button');
   }
   if (second) { device('other', 'Other example', 'Unraid', 'other-entry'); add('cpu_percent', 1, {}, 'other', 'other-entry'); add('dashboard_interfaces', 'ok', { schema_version: 1, interfaces: [{ name: 'foreign-interface', kind: 'physical' }] }, 'other', 'other-entry'); add('server_reboot', 'unknown', {}, 'other', 'other-entry', 'button'); }
   if (partial && !legacy) {

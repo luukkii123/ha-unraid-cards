@@ -110,9 +110,16 @@ Jede Aktion fragt vorher nach. Das Menü schließt mit Escape, Zurück, dem
 Kreuz oder einem Klick daneben; am Handy erscheint es als Blatt am unteren
 Rand.
 
+Mit `show_refresh: true` steht daneben *Jetzt aktualisieren*. Der Knopf fragt
+Unraid ohne Rückfrage sofort ab. Solange die Abfrage läuft, zeigt er
+*Fragt ab …* und die Aktionen der Karte sind gesperrt; danach meldet die Karte
+*Werte aktualisiert* oder *Aktualisierung fehlgeschlagen*. Der Knopf erscheint
+nur, wenn die installierte Version von Unraid SSH ihn anbietet.
+
 | Schlüssel | Typ | Vorgabe | Bedeutung |
 | --- | --- | --- | --- |
 | `show_clock` | Wahrheitswert | `true` | Älterer Schalter, weiter gültig: wie die ID `clock` in `visible_items` |
+| `show_refresh` | Wahrheitswert | `false` | Zeigt im Kopf den Knopf *Jetzt aktualisieren* |
 | `admin_actions` | Wahrheitswert | `false` | Blendet die Serveraktionen für Nutzer ohne Adminrechte aus, siehe [Rechte](#rechte) |
 
 ```yaml
@@ -532,7 +539,7 @@ Admins“) zeigt eine Karte Nutzern ohne Administratorrechte in Home Assistant
 keine Knöpfe mehr, die etwas verändern:
 
 - Server-, Array- und Paritätskarte: Server neu starten und ausschalten,
-  Mover starten, Array starten und stoppen, alle Platten schlafen legen,
+  Mover starten, *Jetzt aktualisieren*, Array starten und stoppen, alle Platten schlafen legen,
   Paritätsprüfung starten, pausieren, fortsetzen und abbrechen. Das Menü ⋮
   entfällt dann.
 - Stack-, Container-, VM- und Docker-Karte: Starten, Stoppen bzw.

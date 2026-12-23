@@ -1141,7 +1141,7 @@ class BuschSmartQueries {
  */
 
 /* === Version und Sprache === */
-const CARD_VERSION = "0.10.2";
+const CARD_VERSION = "0.11.0";
 
 console.info(
   `%c UNRAID-CARDS %c v${CARD_VERSION} `,
@@ -2730,16 +2730,18 @@ function unraidSmart(e,t,lang,timeZone){
  if(a.source)cell.title=`${t.source}: ${a.source}`;
  return cell;
 }
-const UNRAID_SERVER_AKTIONEN={server_reboot:'mdi:restart',server_shutdown:'mdi:power',mover_start:'mdi:folder-move-outline',array_start:'mdi:play',array_stop:'mdi:stop',spindown_all:'mdi:power-sleep',parity_start:'mdi:shield-search',parity_pause:'mdi:pause',parity_resume:'mdi:play',parity_cancel:'mdi:close'};
+const UNRAID_SERVER_AKTIONEN={server_reboot:'mdi:restart',server_shutdown:'mdi:power',mover_start:'mdi:folder-move-outline',array_start:'mdi:play',array_stop:'mdi:stop',spindown_all:'mdi:power-sleep',parity_start:'mdi:shield-search',parity_pause:'mdi:pause',parity_resume:'mdi:play',parity_cancel:'mdi:close',refresh:'mdi:refresh'};
 function unraidServerButtons(server,keys){return keys.map(key=>{const e=server.wert(key),button=e?.domain==='button'&&e.entity_id?.startsWith('button.');return {key,id:button?e.entity_id:null,verfuegbar:!!(button&&!e.registry?.disabled_by&&e.state!=null&&e.state!=='unavailable')};});}
-function unraidServerAktionen(karte,modell,t){return (modell.buttons||[]).map(b=>({key:b.key,label:t[b.key],icon:UNRAID_SERVER_AKTIONEN[b.key],gefahr:true,deaktiviert:!b.verfuegbar,bestaetigen:t['confirm_'+b.key].replace('{server}',modell.name),fehler:t.action_unconfirmed,ausfuehren:async anfrage=>{
+// Every server action asks first and reports only that it was sent. `refresh` changes nothing on the server and its
+// button.press resolves after the poll: no question, `laeuft` as text while it runs, a real result at the end.
+function unraidServerAktionen(karte,modell,t){return (modell.buttons||[]).map(b=>({key:b.key,label:t[b.key],icon:UNRAID_SERVER_AKTIONEN[b.key],gefahr:true,deaktiviert:!b.verfuegbar,...(b.key==='refresh'?{gefahr:false,laeuft:t.refresh_busy,fehler:t.refresh_failed}:{bestaetigen:t['confirm_'+b.key].replace('{server}',modell.name),fehler:t.action_unconfirmed}),ausfuehren:async anfrage=>{
  // M16: never dispatch for a user the card's admin gate excludes (stale button or rights lost during the dialog).
  if(!unraidDarf(karte))throw new Error('Not permitted');
  // Resolve again after confirmation. Changing the selected server while the dialog is open cannot send a request to a new target.
  const aktuell=unraidServer(karte._core,karte._config),ziel=aktuell.wert?.(b.key);
  if(!aktuell.server||aktuell.server.id!==modell.serverId||ziel?.entity_id!==b.id||ziel?.domain!=='button'||ziel.registry?.disabled_by||ziel.state==null||ziel.state==='unavailable')throw new Error('Unavailable action');
  // callservice-ok: rejection is caught by the caller (_ausfuehren try/catch shows the failure notice)
- await karte._hass.callService('button','press',{entity_id:b.id});if(anfrage.generation===karte._actionGeneration&&unraidServer(karte._core,karte._config).server?.id===anfrage.serverId)karte._notice=t.sent;
+ await karte._hass.callService('button','press',{entity_id:b.id});if(anfrage.generation===karte._actionGeneration&&unraidServer(karte._core,karte._config).server?.id===anfrage.serverId)karte._notice=b.key==='refresh'?t.refresh_done:t.sent;
 }}));}
 function unraidServerIds(core,config){try{const s=unraidServer(core,config);return s.server?s.ids:[];}catch{return [];}}
 // watchDevice wie BuschUnraidBaseCard: Rückruf rendert, die Render-Signatur verwirft Unverändertes. Leere Liste = abmelden.
@@ -2759,7 +2761,9 @@ const UNRAID_TILE_STYLE=BUSCH_UNRAID_STYLE+`
 .tile-text{flex:1 1 auto;min-width:0}
 .tile-actions{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:var(--ha-space-1,4px);min-width:0}.tile-actions button{flex:0 1 auto}
 .tile-actions button.with-text{display:inline-flex;align-items:center;gap:var(--ha-space-2,8px)}.action-text{overflow-wrap:anywhere;min-width:0}
-.tile-actions button{min-width:44px;min-height:44px}.tile-actions button[aria-disabled=true]{cursor:default;opacity:.5}
+.tile-actions button{min-width:44px;min-height:44px}.tile-actions button[aria-disabled=true]{cursor:default;opacity:.5}.tile-actions button[aria-busy=true]{opacity:1}
+/* Running text (data-breite = idle text): keeps the idle width, else the row wraps anew and a double tap hits the next button. */
+.action-text[data-breite]{display:inline-grid;text-align:start}.action-text[data-breite]::after{content:attr(data-breite);height:0;overflow:hidden;visibility:hidden}
 /* Wert neben der Spur statt auf der Füllung (Kontrast: Text auf Kartenhintergrund, nicht auf Grau/Orange/Rot). */
 .bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--ha-space-2,8px);min-width:0}
 .bar-track{position:relative;display:block;height:8px;border-radius:var(--ha-border-radius-pill,9999px);background:var(--divider-color);overflow:hidden;min-width:0}
@@ -2811,7 +2815,7 @@ ha-card:not(.tile)>.header.tile-head{display:grid;align-items:center}
 // M49 follow-up (#1299): subtitle of a kept tile head; only its text changes, the head and its ha-icon objects stay.
 function unraidUntertitel(head,text){const box=unraidKind(head,'tile-text');if(!box)return;let sub=unraidKind(box,'tile-sub');if(!text){if(sub)box.removeChild(sub);return;}if(!sub){sub=buschUnraidNode('p',undefined,'tile-sub busch-ui-subtitle');box.appendChild(sub);}if(sub.textContent!==text)sub.textContent=text;}
 class BuschUnraidTile extends BuschUnraidKartenBasis {
- constructor(){super();this.attachShadow({mode:'open'});this._config={};this._eingeklappt=false;this._busy=false;this._error=null;this._notice=null;this._actionGeneration=0;}
+ constructor(){super();this.attachShadow({mode:'open'});this._config={};this._eingeklappt=false;this._busy=false;this._laufend=null;this._error=null;this._notice=null;this._actionGeneration=0;}
  static get kachel(){return 'tile';}
  get _texte(){return UNRAID_TILE_TEXTE;}
  get _vorgaben(){return {device_id:'',title:''};}
@@ -2839,7 +2843,7 @@ class BuschUnraidTile extends BuschUnraidKartenBasis {
   if(!this.shadowRoot)return;const t=buschTexte(this._texte,this._hass),m=this._core&&this._hass?this._modell(this._core,this._config):{laedt:true};
   // Track resolved auto-selection as well as explicit changes, including A → B → A.
   const context=(this._config.device_id||'')+'\u0000'+(this._core?.devices?unraidServer(this._core,this._config).server?.id??'':'\u0001');
-  if(context!==this._actionContext){this._actionContext=context;this._actionGeneration++;this._error=null;this._notice=null;}
+  if(context!==this._actionContext){this._actionContext=context;this._actionGeneration++;this._laufend=null;this._error=null;this._notice=null;}
   if(this.isConnected&&this._core&&this._hass)unraidBeobachten(this,unraidServerIds(this._core,this._config));
   // Render-Signatur wie BuschUnraidBaseCard: nur bei geänderter Ansicht neu aufbauen (set hass kommt bei jeder Zustandsänderung in HA).
   // M49: only the model is serialised; configuration and dictionary are compared by identity (new only in setConfig/language).
@@ -2851,7 +2855,7 @@ class BuschUnraidTile extends BuschUnraidKartenBasis {
   // an action of an older model.
   const k=this._kopf(m,t)||{},liste=m.laedt||m.fehler||!darf?[]:this._aktionen(m,t)||[];this._aktionsListe=new Map(liste.map(a=>[a.key,a]));
   // M49 follow-up: the subtitle (counts) is not part of the head signature; a kept head only gets its subtitle text.
-  const kopfSig=JSON.stringify([this._config.title,{...k,untertitel:undefined},liste.map(a=>[a.key,a.label,a.icon,a.text,!!a.menu,!!a.deaktiviert,!!a.gefahr]),this._eingeklappt,this._menuOffen||null,!!this._busy,lang]),liveKopf=this.shadowRoot._unraidCard?.childNodes?.[0];
+  const kopfSig=JSON.stringify([this._config.title,{...k,untertitel:undefined},liste.map(a=>[a.key,a.label,a.icon,a.text,!!a.menu,!!a.deaktiviert,!!a.gefahr]),this._eingeklappt,this._menuOffen||null,!!this._busy,this._laufend,lang]),liveKopf=this.shadowRoot._unraidCard?.childNodes?.[0];
   const kopfBehalten=liveKopf?._unraidSig===kopfSig&&liveKopf.parentNode===this.shadowRoot._unraidCard&&this.shadowRoot._unraidCard.parentNode===this.shadowRoot;if(kopfBehalten)card.appendChild(unraidBehalten('div'));else{
   const head=buschUnraidNode('div',undefined,'tile-head'),icon=BuschUI.ha.icon(k.icon||'mdi:server'),text=buschUnraidNode('div',undefined,'tile-text');icon.className='tile-icon';icon.setAttribute('aria-hidden','true');
   const titel=buschUnraidNode('h2',this._config.title||k.titel||'','tile-title');titel.title=titel.textContent;text.appendChild(titel);if(k.untertitel)text.appendChild(buschUnraidNode('p',k.untertitel,'tile-sub'));head.appendChild(icon);head.appendChild(text);BuschUI.header({node:head,titleNode:titel,subtitleNode:unraidKind(text,'tile-sub'),level:1});
@@ -2859,7 +2863,8 @@ class BuschUnraidTile extends BuschUnraidKartenBasis {
   const actions=buschUnraidNode('div',undefined,'tile-actions');
   // a.text: sichtbare Beschriftung neben dem Icon; a.menu: Knopf öffnet das flüchtige Menü (BuschUnraidDockerMenu, R08).
   // M16: every tile action is a server action (admin level); with admin_actions a non-admin gets none.
-  for(const a of liste){const key=a.key,b=unraidKnopf({label:a.label,icon:a.icon,disabled:!!a.deaktiviert,variant:'secondary'},()=>{const x=this._aktionsListe?.get(key);if(x)x.menu?this._menuOeffnen(x,t):this._ausfuehren(x,t);});if(a.text){b.appendChild(buschUnraidNode('span',a.text,'action-text'));b.className+=' with-text';}if(a.menu){b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded',String(this._menuOffen===a.key));}if(this._busy&&!a.deaktiviert)b.setAttribute('aria-disabled','true');b.dataset.focusKey=a.key;actions.appendChild(b);}
+  // a.laeuft: text and name of the button while exactly this action runs (`_laufend`), marked aria-busy.
+  for(const a of liste){const key=a.key,laeuft=this._laufend===key&&a.laeuft,b=unraidKnopf({label:laeuft||a.label,icon:laeuft?'mdi:timer-sand':a.icon,disabled:!!a.deaktiviert,variant:'secondary'},()=>{const x=this._aktionsListe?.get(key);if(x)x.menu?this._menuOeffnen(x,t):this._ausfuehren(x,t);});if(a.text){const text=buschUnraidNode('span',laeuft||a.text,'action-text');if(laeuft)text.dataset.breite=a.text;b.appendChild(text);b.className+=' with-text';}if(laeuft)b.setAttribute('aria-busy','true');if(a.menu){b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded',String(this._menuOffen===a.key));}if(this._busy&&!a.deaktiviert)b.setAttribute('aria-disabled','true');b.dataset.focusKey=a.key;actions.appendChild(b);}
   head.appendChild(unraidEinklappKnopf({eingeklappt:this._eingeklappt,t,onClick:()=>this._umschalten()}));if(actions.childNodes.length)head.appendChild(actions);card.appendChild(head);}
   // #642: eingeklappt nur Kopf und (gewählt, nicht beim Laden/Fehler) die Kompaktzeile aus demselben Modell.
   if(this._eingeklappt){const zeile=m.laedt||m.fehler?null:unraidKompaktZeile(this._anzeige?.kompakt,this._kompakt(m,t),t);if(zeile)card.appendChild(zeile);}
@@ -2875,10 +2880,10 @@ class BuschUnraidTile extends BuschUnraidKartenBasis {
   // The modal may outlive a telemetry render; return focus to the current copy of its opener.
   const zurueck=()=>{if(fokus&&device===this._config.device_id)this.shadowRoot.querySelector(`[data-focus-key="${fokus}"]`)?.focus({preventScroll:true});};
   if(a.bestaetigen){let ok=false;try{ok=await this._bestaetigen(a.bestaetigen,a.label,a.gefahr);}catch{ok=false;}if(!ok||!unraidDarf(this)){this._busy=false;this._render();zurueck();return;}}
-  this._render();zurueck();
+  this._laufend=a.key;this._notice=a.laeuft||null;this._render();zurueck();
   // Bind both feedback paths to dispatch time, retaining the original confirmation target.
   const anfrage=Object.freeze({generation:this._actionGeneration,serverId});
-  try{await a.ausfuehren(anfrage);}catch{if(anfrage.generation===this._actionGeneration&&(this._core?.devices?unraidServer(this._core,this._config).server?.id:null)===anfrage.serverId)this._error=a.fehler||t.failed;}finally{this._busy=false;this._render();}
+  try{await a.ausfuehren(anfrage);}catch{if(anfrage.generation===this._actionGeneration&&(this._core?.devices?unraidServer(this._core,this._config).server?.id:null)===anfrage.serverId){this._notice=null;this._error=a.fehler||t.failed;}}finally{this._busy=false;this._laufend=null;this._render();}
  }
  _bestaetigen(text,aktion,gefahr){return unraidBestaetigen(aktion,text,aktion,gefahr);}
  // ⋮-Menü (#643/3): offen-Zustand rendert sofort (aria-expanded, Signatur); jeder Eintrag läuft über _ausfuehren, also mit
@@ -2955,14 +2960,14 @@ class BuschUnraidTileEditor extends BuschEditorBase {
 }
 const UNRAID_ARRAY_STATUS={de:{started:'Gestartet',stopped:'Gestoppt',starting:'Startet',stopping:'Stoppt'},en:{started:'Started',stopped:'Stopped',starting:'Starting',stopping:'Stopping'}};
 function unraidDauer(sek,t){if(typeof sek!=='number'||!Number.isFinite(sek)||sek<0)return '–';const d=Math.floor(sek/86400),h=Math.floor(sek%86400/3600),m=Math.floor(sek%3600/60);return [[d,t.day,t.days],[h,t.hour,t.hours],[m,t.minute,t.minutes]].filter(([n],i)=>n||i===2).map(([n,e,v])=>`${n} ${n===1?e:v}`).join(', ');}
-const SCHEMA_BUSCH_UNRAID_SERVER_CARD=[{name:'device_id',selector:{device:{filter:[{integration:'unraid_ssh',model:'Unraid'}]}}},{name:'title',selector:{text:{}}},{name:'visible_items',selector:{select:{multiple:true,mode:'list',options:[]}}},{name:'collapsed_items',selector:{select:{multiple:true,mode:'list',options:[]}}},{name:'admin_actions',selector:{boolean:{}}}];
-const TEXTE_BUSCH_UNRAID_SERVER_CARD={de:{...UNRAID_TILE_TEXTE.de,name:'Unraid: Server',description:'Zeigt Name, Uhrzeit, Laufzeit und Array-Zustand eines Unraid-Servers.',labels:{device_id:'Server',title:'Titel',visible_items:'Angezeigt',collapsed_items:'Eingeklappt anzeigen',admin_actions:'Aktionen nur für Admins'},helpers:{device_id:'Unraid-Server, dessen Daten die Karte zeigt. Leer: der einzige Server.',title:'Überschrift der Karte. Leer: Name der Kachel.',visible_items:'Abschnitte, die ausgeklappt sichtbar sind. Vorgabe: alle wie bisher.',collapsed_items:'Kennzahlen in einer Zeile unter dem Kopf, wenn die Karte eingeklappt ist. Vorgabe: keine.',admin_actions:'Blendet Neustart, Ausschalten, Mover und „Erneut versuchen“ für Nutzer ohne Adminrechte aus und sperrt sie; keine Sicherheitsgrenze. Vorgabe: aus.'},anzeige:{clock:'Uhrzeit',uptime:'Laufzeit',array:'Array',mover:'Mover',model:'Modell',registration:'Registrierung'},kurz:{uptime:'Laufzeit',array:'Array',mover:'Mover'},tile:'Server',uptime:'Laufzeit',array:'Array',mover:'Mover',mover_on:'läuft',mover_off:'ruht',day:'Tag',days:'Tage',hour:'Stunde',hours:'Stunden',minute:'Minute',minutes:'Minuten',version:'Unraid-Version'},
- en:{...UNRAID_TILE_TEXTE.en,name:'Unraid: Server',description:'Shows name, clock, uptime and array state of an Unraid server.',labels:{device_id:'Server',title:'Title',visible_items:'Shown',collapsed_items:'Shown when collapsed',admin_actions:'Actions for admins only'},helpers:{device_id:'Unraid server whose data the card shows. Empty: the only server.',title:'Heading of the card. Empty: the tile name.',visible_items:'Sections shown when expanded. Default: all, as before.',collapsed_items:'Values shown in one line below the header while collapsed. Default: none.',admin_actions:'Hides and blocks reboot, shutdown, mover and “Try again” for users without admin rights; not a security boundary. Default: off.'},anzeige:{clock:'Clock',uptime:'Uptime',array:'Array',mover:'Mover',model:'Model',registration:'Registration'},kurz:{uptime:'Uptime',array:'Array',mover:'Mover'},tile:'Server',uptime:'Uptime',array:'Array',mover:'Mover',mover_on:'running',mover_off:'idle',day:'day',days:'days',hour:'hour',hours:'hours',minute:'minute',minutes:'minutes',version:'Unraid version'}};
+const SCHEMA_BUSCH_UNRAID_SERVER_CARD=[{name:'device_id',selector:{device:{filter:[{integration:'unraid_ssh',model:'Unraid'}]}}},{name:'title',selector:{text:{}}},{name:'visible_items',selector:{select:{multiple:true,mode:'list',options:[]}}},{name:'collapsed_items',selector:{select:{multiple:true,mode:'list',options:[]}}},{name:'show_refresh',selector:{boolean:{}}},{name:'admin_actions',selector:{boolean:{}}}];
+const TEXTE_BUSCH_UNRAID_SERVER_CARD={de:{...UNRAID_TILE_TEXTE.de,name:'Unraid: Server',description:'Zeigt Name, Uhrzeit, Laufzeit und Array-Zustand eines Unraid-Servers.',refresh:'Jetzt aktualisieren',refresh_busy:'Fragt ab …',refresh_done:'Werte aktualisiert.',refresh_failed:'Aktualisierung fehlgeschlagen. Die Werte können veraltet sein. Verbindung zu Unraid prüfen und erneut versuchen.',labels:{device_id:'Server',title:'Titel',visible_items:'Angezeigt',collapsed_items:'Eingeklappt anzeigen',show_refresh:'Knopf zum Aktualisieren',admin_actions:'Aktionen nur für Admins'},helpers:{device_id:'Unraid-Server, dessen Daten die Karte zeigt. Leer: der einzige Server.',title:'Überschrift der Karte. Leer: Name der Kachel.',visible_items:'Abschnitte, die ausgeklappt sichtbar sind. Vorgabe: alle wie bisher.',collapsed_items:'Kennzahlen in einer Zeile unter dem Kopf, wenn die Karte eingeklappt ist. Vorgabe: keine.',show_refresh:'Zeigt im Kopf den Knopf „Jetzt aktualisieren“, der Unraid sofort abfragt; fehlt er, die Integration Unraid SSH aktualisieren. Vorgabe: aus.',admin_actions:'Blendet Neustart, Ausschalten, Mover, Aktualisieren und „Erneut versuchen“ für Nutzer ohne Adminrechte aus und sperrt sie; keine Sicherheitsgrenze. Vorgabe: aus.'},anzeige:{clock:'Uhrzeit',uptime:'Laufzeit',array:'Array',mover:'Mover',model:'Modell',registration:'Registrierung'},kurz:{uptime:'Laufzeit',array:'Array',mover:'Mover'},tile:'Server',uptime:'Laufzeit',array:'Array',mover:'Mover',mover_on:'läuft',mover_off:'ruht',day:'Tag',days:'Tage',hour:'Stunde',hours:'Stunden',minute:'Minute',minutes:'Minuten',version:'Unraid-Version'},
+ en:{...UNRAID_TILE_TEXTE.en,name:'Unraid: Server',description:'Shows name, clock, uptime and array state of an Unraid server.',refresh:'Refresh now',refresh_busy:'Refreshing …',refresh_done:'Values refreshed.',refresh_failed:'Refresh failed. The values may be outdated. Check the connection to Unraid and try again.',labels:{device_id:'Server',title:'Title',visible_items:'Shown',collapsed_items:'Shown when collapsed',show_refresh:'Refresh button',admin_actions:'Actions for admins only'},helpers:{device_id:'Unraid server whose data the card shows. Empty: the only server.',title:'Heading of the card. Empty: the tile name.',visible_items:'Sections shown when expanded. Default: all, as before.',collapsed_items:'Values shown in one line below the header while collapsed. Default: none.',show_refresh:'Shows the button “Refresh now” in the header, which polls Unraid at once; if it is missing, update the Unraid SSH integration. Default: off.',admin_actions:'Hides and blocks reboot, shutdown, mover, refresh and “Try again” for users without admin rights; not a security boundary. Default: off.'},anzeige:{clock:'Clock',uptime:'Uptime',array:'Array',mover:'Mover',model:'Model',registration:'Registration'},kurz:{uptime:'Uptime',array:'Array',mover:'Mover'},tile:'Server',uptime:'Uptime',array:'Array',mover:'Mover',mover_on:'running',mover_off:'idle',day:'day',days:'days',hour:'hour',hours:'hours',minute:'minute',minutes:'minutes',version:'Unraid version'}};
 class BuschUnraidServerCard extends BuschUnraidTile{
- static get kachel(){return 'server';}get _texte(){return TEXTE_BUSCH_UNRAID_SERVER_CARD;}get _vorgaben(){return {device_id:'',title:'',admin_actions:false};}
+ static get kachel(){return 'server';}get _texte(){return TEXTE_BUSCH_UNRAID_SERVER_CARD;}get _vorgaben(){return {device_id:'',title:'',show_refresh:false,admin_actions:false};}
  // Der Uptime-Sensor von unraid_ssh ist ein Zeitstempel (Boot-Zeit, ISO); die Laufzeit rechnet die Karte selbst.
  _modell(core,config){const s=unraidServer(core,config);const z=unraidZustand(s);if(z)return z;const hw=unraidDashboard(s,'hardware'),up=s.wert('uptime'),boot=up&&!['unavailable','unknown'].includes(up.state)?Date.parse(up.state):NaN;
-  return {name:s.server.name_by_user||s.server.name,serverId:s.server.id,buttons:unraidServerButtons(s,['server_reboot','server_shutdown','mover_start']),hw,version:s.server.sw_version||'',uptime:Number.isFinite(boot)?Math.floor(Math.max(0,(Date.now()-boot)/1000)/60)*60:null,array:s.wert('array_state')?.state||null,mover:s.wert('mover_active')?.state||null};}
+  return {name:s.server.name_by_user||s.server.name,serverId:s.server.id,buttons:unraidServerButtons(s,['server_reboot','server_shutdown','mover_start',...(config.show_refresh?['refresh']:[])]),hw,version:s.server.sw_version||'',uptime:Number.isFinite(boot)?Math.floor(Math.max(0,(Date.now()-boot)/1000)/60)*60:null,array:s.wert('array_state')?.state||null,mover:s.wert('mover_active')?.state||null};}
  _kopf(m,t){return {icon:'mdi:server',titel:m.name||t.tile,untertitel:m.version?`${t.version} ${m.version}`:undefined};}
  _inhalt(body,m,t){if(!this._inhaltSichtbar())return;const lang=String(this._hass?.locale?.language||'en'),tz=this._hass?.config?.time_zone;
   if(this._zeigt('clock')){const now=new Date();body.appendChild(buschUnraidNode('div',unraidIntl('DateTimeFormat',lang,{hour:'2-digit',minute:'2-digit',timeZone:tz}).format(now),'clock'));body.appendChild(buschUnraidNode('p',unraidIntl('DateTimeFormat',lang,{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric',timeZoneName:'short',timeZone:tz}).format(now),'detail'));}
@@ -2973,8 +2978,10 @@ class BuschUnraidServerCard extends BuschUnraidTile{
   return {uptime:unraidKw(unraidDauer(m.uptime,t)),array:arr?unraidKw(st[arr]||arr,arr==='started'?'ok':'warning'):null,mover:unraidKw(m.mover==='on'?t.mover_on:m.mover==='off'?t.mover_off:null)};}
  // #643/3 (O-2: nur hier): Mover als beschrifteter Knopf; Neustart/Ausschalten im ⋮-Menü. Die Einträge bleiben die
  // Aktionen aus unraidServerAktionen (Bestätigung, Zielprüfung nach dem Dialog), nur anders angeordnet.
- _aktionen(m,t){const alle=unraidServerAktionen(this,m,t),mover=alle.filter(a=>a.key==='mover_start').map(a=>({...a,text:a.label,gefahr:false})),menu=alle.filter(a=>a.key!=='mover_start');
-  return [...mover,...(menu.length?[{key:'more',label:t.more_actions,icon:'mdi:dots-vertical',titel:m.name,menu}]:[])];}
+ _aktionen(m,t){const alle=unraidServerAktionen(this,m,t),mover=alle.filter(a=>a.key==='mover_start').map(a=>({...a,text:a.label,gefahr:false})),menu=alle.filter(a=>!['mover_start','refresh'].includes(a.key));
+  // show_refresh: only with the entity (an older integration has none, id null); an unavailable one stays visible and locked.
+  const refresh=m.buttons.some(b=>b.key==='refresh'&&b.id)?alle.filter(a=>a.key==='refresh').map(a=>({...a,text:a.label})):[];
+  return [...mover,...refresh,...(menu.length?[{key:'more',label:t.more_actions,icon:'mdi:dots-vertical',titel:m.name,menu}]:[])];}
  // [A-3]/R20: eingeklappt kein Minutentakt (die Uhr ist nicht kompakt).
  _signaturZusatz(){return this._zeigt('clock')&&!this._eingeklappt?Math.floor(Date.now()/60000):null;}
  // Uhr: alle 30 s prüfen, gebaut wird nur bei neuer Minute (Signatur); bei verstecktem Tab nichts tun.

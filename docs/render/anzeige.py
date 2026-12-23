@@ -28,7 +28,11 @@ Bestätigung und Editoren zusätzlich bei 360/390 px, M76, ``handybreiten`` im B
   als Häkchenliste zeichnet: Felder ``visible_items``/``collapsed_items`` mit den
   Katalogoptionen, Abwählen schreibt ``visible_items`` und keine ``show_*``;
   M48 (#1299): zwei fremde ``hass``-Updates setzen am ``ha-form`` kein Schema, keine
-  Daten und keine Label-/Helper-Funktion neu (Zähler ``_sets`` der Attrappe).
+  Daten und keine Label-/Helper-Funktion neu (Zähler ``_sets`` der Attrappe);
+* Aktualisieren-Knopf (``show_refresh``, E7.6): Ruhe, fragt ab, fertig, fehlgeschlagen und
+  gesperrt bei 320/360/390/1280 px, hell und dunkel; der Textwechsel verschiebt nichts,
+  Doppelklick sendet einen Aufruf. ``--nur-aktualisieren`` als letztes Argument rendert nur
+  diesen Ausschnitt samt Dialogen und Editor der Serverkarte.
 """
 import base64
 import copy
@@ -47,6 +51,9 @@ BUNDLE = pathlib.Path(sys.argv[1])
 OUT = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/anzeige-out")
 OUT.mkdir(parents=True, exist_ok=True)
 BREITEN = (320, 480, 960)
+#: E7.6: widths of the refresh button states (phones and desktop).
+REFRESH_BREITEN = (320, *base.HANDY_BREITEN, 1280)
+NUR_REFRESH = "--nur-aktualisieren" in sys.argv[3:]
 
 # (Name, Element, Datensatz, Konfiguration, collapsed_items, erwartete Kompaktlabels)
 FAELLE = [
@@ -122,11 +129,14 @@ def fixtures():
     voll = copy.deepcopy(base.ATTRAPPE["voll"])
     muster = next(e for e in voll["entities"] if e["registry"]["unique_id"] == "e1_cpu_percent")
     # Serverknöpfe für das ⋮-Menü (die Kachel-Attrappe hat keine): erfundene IDs am Server srv.
-    for key in ("server_reboot", "server_shutdown", "mover_start"):
+    for key in ("server_reboot", "server_shutdown", "mover_start", "refresh"):
         eid = "button.tower_" + key
         voll["entities"].append({**copy.deepcopy(muster), "entity_id": eid, "domain": "button", "state": "unknown", "attributes": {},
                                  "registry": {**muster["registry"], "entity_id": eid, "unique_id": "e1_" + key}})
     data["voll"] = voll
+    # E7.6: refresh button present but unavailable (locked).
+    data["refresh-gesperrt"] = copy.deepcopy(voll)
+    next(e for e in data["refresh-gesperrt"]["entities"] if e["registry"]["unique_id"] == "e1_refresh")["state"] = "unavailable"
     for name, grad in (("kuehl", "52"), ("kritisch", "93")):
         v = copy.deepcopy(voll)
         for e in v["entities"]:
@@ -135,6 +145,13 @@ def fixtures():
         data[name] = v
     return data
 
+
+# E7.6: header action row and feedback of the server card; `lage` holds what must not move while the text changes.
+JS_REFRESH = r"""()=>{const r=document.querySelector('busch-unraid-server-card').shadowRoot,b=r.querySelector('[data-focus-key=refresh]');
+ const rc=x=>{const q=x.getBoundingClientRect();return [q.left,q.top,q.right,q.bottom].map(Math.round)};
+ return {text:b.textContent.trim(),name:b.getAttribute('aria-label'),busy:b.getAttribute('aria-busy'),gesperrt:b.disabled||b.getAttribute('aria-disabled')==='true',
+  status:r.querySelector('[role=status]')?.textContent??null,alarm:r.querySelector('[role=alert]')?.textContent??null,fokus:r.activeElement?.dataset?.focusKey??null,
+  lage:{kopf:rc(r.querySelector('.tile-head')),...Object.fromEntries([...r.querySelectorAll('.tile-actions button')].map(x=>[x.dataset.focusKey,rc(x)]))}};}"""
 
 JS_KOPF = r"""(sel)=>{const host=document.querySelector(sel),r=host.shadowRoot,card=r.querySelector('ha-card');
  const head=r.querySelector('ha-card>.tile-head')||r.querySelector('ha-card>.header');const toggle=r.querySelector('[data-focus-key="toggle"]');
@@ -176,7 +193,7 @@ JS_MENUE = r"""()=>{const m=document.querySelector('busch-unraid-docker-menu');i
 
 def main():
     report = {"abgeschlossen": False, "selbsttest": {}, "kartenarten": KARTENARTEN, "breiten": {}, "karten": [], "editoren": [],
-              "menue": [], "popup": {}, "e2e": {}, "eigene_verstoesse": [], "hinweise": [], "seitenfehler": [], "netz": [],
+              "menue": [], "aktualisieren": [], "popup": {}, "e2e": {}, "eigene_verstoesse": [], "hinweise": [], "seitenfehler": [], "netz": [],
               "grenzen": ["ha-form ist eine Attrappe: belegt Verdrahtung und Schema, nicht HAs native Darstellung.",
                           "Sections-Rasterhöhe von HA wird nicht gerendert; gemessen wird die Höhe der Karte selbst."]}
     fehler = report["eigene_verstoesse"]
@@ -274,7 +291,7 @@ def main():
             pg.wait_for_timeout(300)
             # Editoren aller 17 Karten.
             for name, tag, variante, cfg, kompakt, _ in FAELLE:
-                if name in ("vm-gestoppt", "vm-liste"):
+                if name in ("vm-gestoppt", "vm-liste") or (NUR_REFRESH and tag != SERVER):
                     continue
                 editor = tag + "-editor"
                 pg.evaluate("""([tag,v,cfg])=>{localStorage.clear();place(tag,v,cfg);
@@ -309,6 +326,58 @@ def main():
                           and not any(k.startswith("show_") and k[5:] in ("cpu", "ram", "status", "containers", "clock", "temperatures", "history", "boot") for k in neu),
                           f"{ort}: Abwahl schreibt {neu}")
                 report["editoren"].append(eintrag)
+            return ergebnis
+
+        def aktualisieren(pg):
+            """E7.6: the refresh button in every state; callService stays pending until the page settles it."""
+            breite = pg.viewport_size["width"]
+            thema = pg.evaluate("document.documentElement.dataset.theme")
+            knopf = pg.locator(SERVER + ' [data-focus-key="refresh"]')
+            ergebnis = {}
+
+            def halte(fall, text, gesperrt, status, alarm):
+                ansicht = f"aktualisieren-{fall}"
+                ort = f"{ansicht} {breite} {thema}"
+                bild = f"{ansicht}-{breite}-{thema}.png"
+                pg.locator(SERVER).screenshot(path=str(OUT / bild))
+                ist = pg.evaluate(JS_REFRESH)
+                report["aktualisieren"].append({"fall": fall, "breite": breite, "thema": thema, "bild": bild, **ist})
+                check(ist["text"] == ist["name"] == text and ist["gesperrt"] == gesperrt, f"Knopf {ort}: {ist}")
+                check((ist["busy"] == "true") == (fall == "fragt-ab"), f"aria-busy {ort}: {ist['busy']}")
+                check(ist["status"] == status and (alarm in (ist["alarm"] or "") if alarm else ist["alarm"] is None), f"Meldung {ort}: {ist}")
+                info = pg.evaluate(base.JS_KARTE, SERVER)
+                check(not info["ziele"], f"Touchziel < 44 px {ort}: {info['ziele']}")
+                check(not pg.evaluate(base.JS_HSCROLL), f"horizontaler Scroll {ort}")
+                ergebnis[ansicht] = messe_text(pg, SERVER)
+                kt_sammeln(ansicht, breite, thema, messe_kontrast_touch_hier(pg, SERVER, ausnahmen=AUSNAHMEN))
+                gesehen.append((ansicht, breite))
+                return ist
+
+            def starte():
+                platziere(SERVER, "voll", {"device_id": "srv", "show_refresh": True}, False, [])
+                pg.evaluate("""()=>{window.calls=[];document.querySelector('busch-unraid-server-card')._hass.callService=(...a)=>{window.calls.push(a);
+                  return new Promise((ok,nein)=>{window.ende=gut=>gut?ok():nein(new Error('poll failed'))});};}""")
+
+            ruhe_text, laeuft = "Jetzt aktualisieren", "Fragt ab …"
+            starte()
+            ruhe = halte("ruhe", ruhe_text, False, None, None)
+            knopf.dblclick()
+            pg.wait_for_timeout(100)
+            ist = halte("fragt-ab", laeuft, True, laeuft, None)
+            ort = f"{breite} {thema}"
+            check(ist["lage"] == ruhe["lage"], f"Textwechsel verschiebt den Kopf {ort}: {ruhe['lage']} -> {ist['lage']}")
+            aufrufe = pg.evaluate("JSON.parse(JSON.stringify(window.calls))")
+            check(aufrufe == [["button", "press", {"entity_id": "button.tower_refresh"}]], f"Doppelklick {ort}: {aufrufe}")
+            for fall, gut, status, alarm in (("fertig", True, "Werte aktualisiert.", None), ("fehlgeschlagen", False, None, "Aktualisierung fehlgeschlagen.")):
+                if not gut:
+                    starte()
+                    knopf.click()
+                pg.evaluate("gut=>window.ende(gut)", gut)
+                pg.wait_for_timeout(100)
+                ist = halte(fall, ruhe_text, False, status, alarm)
+                check(ist["fokus"] == "refresh", f"Fokus nach {fall} {ort}: {ist['fokus']}")
+            platziere(SERVER, "refresh-gesperrt", {"device_id": "srv", "show_refresh": True}, False, [])
+            halte("gesperrt", ruhe_text, True, None, None)
             return ergebnis
 
         def messung(pg):
@@ -392,7 +461,9 @@ def main():
             return ergebnis
 
         gesehen = []
-        report["breiten"] = lauf_breiten(page, breiten=BREITEN, messung=messung, hoehe=1200)
+        report["aktualisieren_messung"] = lauf_breiten(page, breiten=REFRESH_BREITEN, messung=aktualisieren, hoehe=1200)
+        if not NUR_REFRESH:
+            report["breiten"] = lauf_breiten(page, breiten=BREITEN, messung=messung, hoehe=1200)
         # M76 (#1344, F14): server menu, confirmation and the 17 editors also at the phone widths 360/390.
         report["handybreiten_messung"] = lauf_breiten(page, breiten=base.HANDY_BREITEN, messung=dialoge_editoren, hoehe=1200)
         report["handybreiten"] = base.handy_ausweis(gesehen)
@@ -407,7 +478,7 @@ def main():
             report["touch"]["mindest_px"] = 44
         # M61 (#1317): every card shows its title in the one card header step, at each width in light and dark
         # (Fertig-wenn: same titles at 480 px light and dark; measured at all widths).
-        for breite in BREITEN:
+        for breite in () if NUR_REFRESH else BREITEN:
             for thema in ("light", "dark"):
                 schriften = {k["fall"]: k["kopf"].get("titel_schrift") for k in report["karten"]
                              if k.get("breite") == breite and k.get("thema") == thema and k.get("kopf") and k["fall"].endswith("-aus")}
