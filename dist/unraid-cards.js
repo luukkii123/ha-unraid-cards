@@ -1141,7 +1141,7 @@ class BuschSmartQueries {
  */
 
 /* === Version und Sprache === */
-const CARD_VERSION = "0.11.0";
+const CARD_VERSION = "0.12.0";
 
 console.info(
   `%c UNRAID-CARDS %c v${CARD_VERSION} `,
@@ -2085,7 +2085,7 @@ BuschUI.register('busch-unraid-vm-card-editor',BuschUnraidVmEditor);
  * container of one Unraid server, Unraid-dashboard style. Reuses the family
  * model (buschUnraidModel), status semantics, BuschUI media and the shared
  * _action path (confirmations, services, more-info). VMs stay out. ── */
-const BUSCH_UNRAID_DOCKER_DEFAULTS = { ...BUSCH_UNRAID_DEFAULTS, device_id: '', title: '', hide_stopped: false, sort: 'name', start_expanded: false, columns: 'auto', confirm_stop: true, confirm_restart: true };
+const BUSCH_UNRAID_DOCKER_DEFAULTS = { ...BUSCH_UNRAID_DEFAULTS, device_id: '', title: '', hide_stopped: false, sort: 'name', start_expanded: false, columns: 'auto', show_cpu_ram: false, confirm_stop: true, confirm_restart: true };
 const SCHEMA_BUSCH_UNRAID_DOCKER_CARD = [
  {name: "device_id", "selector": {"select": {"options": []}}},
  {name: "title", "selector": {"text": {}}},
@@ -2095,6 +2095,7 @@ const SCHEMA_BUSCH_UNRAID_DOCKER_CARD = [
  {name: "sort", "selector": {"select": {"options": [{"value": "name"}, {"value": "state"}]}}},
  {name: "start_expanded", "selector": {"boolean": {}}},
  {name: "columns", "selector": {"select": {"options": [{"value": "auto"}, {"value": "1"}, {"value": "2"}, {"value": "3"}, {"value": "4"}]}}},
+ {name: "show_cpu_ram", "selector": {"boolean": {}}},
  {name: "confirm_stop", "selector": {"boolean": {}}},
  {name: "confirm_restart", "selector": {"boolean": {}}},
  {name: "confirm_update_all", "selector": {"boolean": {}}},
@@ -2104,8 +2105,8 @@ const TEXTE_BUSCH_UNRAID_DOCKER_CARD = {
  de: {
   name: 'Unraid: Docker',
   description: 'Zeigt alle Docker-Container und Compose-Stacks eines Unraid-Servers als Kacheln mit Aktionen je Kachel.',
-  labels: {device_id: 'Unraid-Server', title: 'Titel', hide_stopped: 'Gestoppte ausblenden', sort: 'Sortierung', start_expanded: 'Stacks ausgeklappt', columns: 'Spalten', confirm_stop: 'Stoppen bestätigen', confirm_restart: 'Neustart bestätigen', confirm_update_all: 'Alle aktualisieren bestätigen', admin_actions: 'Aktionen nur für Admins',visible_items:'Angezeigt',collapsed_items:'Eingeklappt anzeigen'},
-  helpers: {device_id: 'Wählt den Unraid-Server, dessen Container gezeigt werden. Vorgabe ist der einzige vorhandene Server.', title: 'Eigener Kartentitel. Vorgabe ist „Docker-Container“.', hide_stopped: 'Blendet gestoppte Stacks und Container aus. Vorgabe ist aus.', sort: 'Sortiert die Kacheln nach Name oder Zustand. Vorgabe ist Name.', start_expanded: 'Zeigt die Container jedes Stacks schon beim Laden. Vorgabe ist aus.', columns: 'Legt die Spaltenzahl fest; automatisch passt sie an die Kartenbreite an. Vorgabe ist automatisch.', confirm_stop: 'Fragt vor dem Stoppen nach. Vorgabe ist ein.', confirm_restart: 'Fragt vor dem Neustart nach. Vorgabe ist ein.', confirm_update_all: 'Fragt vor „Alle aktualisieren“ nach. Vorgabe ist aus.', admin_actions: 'Blendet Starten, Stoppen, Neustart und Updates für Nutzer ohne Adminrechte aus und sperrt sie; keine Sicherheitsgrenze. Vorgabe ist aus.',visible_items:'Abschnitte, die ausgeklappt sichtbar sind. Vorgabe: alle wie bisher.',collapsed_items:'Kennzahlen in einer Zeile unter dem Kopf, wenn die Karte eingeklappt ist. Vorgabe: keine.'},anzeige:{summary:'Zusammenfassung',stacks:'Stacks',containers:'Eigenständige Container'},kurz:{summary:'Gestartet'},compact_label:'Kennzahlen',
+  labels: {device_id: 'Unraid-Server', title: 'Titel', hide_stopped: 'Gestoppte ausblenden', sort: 'Sortierung', start_expanded: 'Stacks ausgeklappt', columns: 'Spalten', show_cpu_ram: 'CPU und RAM', confirm_stop: 'Stoppen bestätigen', confirm_restart: 'Neustart bestätigen', confirm_update_all: 'Alle aktualisieren bestätigen', admin_actions: 'Aktionen nur für Admins',visible_items:'Angezeigt',collapsed_items:'Eingeklappt anzeigen'},
+  helpers: {device_id: 'Wählt den Unraid-Server, dessen Container gezeigt werden. Vorgabe ist der einzige vorhandene Server.', title: 'Eigener Kartentitel. Vorgabe ist „Docker-Container“.', hide_stopped: 'Blendet gestoppte Stacks und Container aus. Vorgabe ist aus.', sort: 'Sortiert die Kacheln nach Name oder Zustand. Vorgabe ist Name.', start_expanded: 'Zeigt die Container jedes Stacks schon beim Laden. Vorgabe ist aus.', columns: 'Legt die Spaltenzahl fest; automatisch passt sie an die Kartenbreite an. Vorgabe ist automatisch.', show_cpu_ram: 'Zeigt in der Unterzeile laufender Container Prozessor und Speicher; fehlende Werte entfallen. Vorgabe ist aus.', confirm_stop: 'Fragt vor dem Stoppen nach. Vorgabe ist ein.', confirm_restart: 'Fragt vor dem Neustart nach. Vorgabe ist ein.', confirm_update_all: 'Fragt vor „Alle aktualisieren“ nach. Vorgabe ist aus.', admin_actions: 'Blendet Starten, Stoppen, Neustart und Updates für Nutzer ohne Adminrechte aus und sperrt sie; keine Sicherheitsgrenze. Vorgabe ist aus.',visible_items:'Abschnitte, die ausgeklappt sichtbar sind. Vorgabe: alle wie bisher.',collapsed_items:'Kennzahlen in einer Zeile unter dem Kopf, wenn die Karte eingeklappt ist. Vorgabe: keine.'},anzeige:{summary:'Zusammenfassung',stacks:'Stacks',containers:'Eigenständige Container'},kurz:{summary:'Gestartet'},compact_label:'Kennzahlen',
   texte: {sort_name: 'Name', sort_state: 'Zustand', columns_auto: 'Automatisch', columns_1: '1', columns_2: '2', columns_3: '3', columns_4: '4',
    default_title: 'Docker-Container', running_total: '{running} von {total} gestartet', stack_count: '{running}/{total} gestartet', stack_stopped: 'Gestoppt · 0/{total}',
    running: 'Gestartet', stopped: 'Gestoppt', paused: 'Pausiert', unavailable: 'Nicht verfügbar', unknown: 'Unbekannt', starting: 'Startet', stopping: 'Stoppt', failed: 'Fehler',
@@ -2116,8 +2117,8 @@ const TEXTE_BUSCH_UNRAID_DOCKER_CARD = {
  en: {
   name: 'Unraid: Docker',
   description: 'Shows every Docker container and Compose stack of an Unraid server as tiles with actions per tile.',
-  labels: {device_id: 'Unraid server', title: 'Title', hide_stopped: 'Hide stopped', sort: 'Sort order', start_expanded: 'Stacks expanded', columns: 'Columns', confirm_stop: 'Confirm stop', confirm_restart: 'Confirm restart', confirm_update_all: 'Confirm update all', admin_actions: 'Actions for admins only',visible_items:'Shown',collapsed_items:'Shown when collapsed'},
-  helpers: {device_id: 'Selects the Unraid server whose containers are shown. Defaults to the only server.', title: 'Custom card title. Defaults to “Docker containers”.', hide_stopped: 'Hides stopped stacks and containers. Default is off.', sort: 'Sorts the tiles by name or state. Default is name.', start_expanded: 'Shows the containers of every stack when loaded. Default is off.', columns: 'Sets the number of columns; auto adapts to the card width. Default is auto.', confirm_stop: 'Asks before stopping. Default is on.', confirm_restart: 'Asks before restarting. Default is on.', confirm_update_all: 'Asks before “Update all”. Default is off.', admin_actions: 'Hides and blocks start, stop, restart and updates for users without admin rights; not a security boundary. Default is off.',visible_items:'Sections shown when expanded. Default: all, as before.',collapsed_items:'Values shown in one line below the header while collapsed. Default: none.'},anzeige:{summary:'Summary',stacks:'Stacks',containers:'Standalone containers'},kurz:{summary:'Started'},compact_label:'Key figures',
+  labels: {device_id: 'Unraid server', title: 'Title', hide_stopped: 'Hide stopped', sort: 'Sort order', start_expanded: 'Stacks expanded', columns: 'Columns', show_cpu_ram: 'CPU and RAM', confirm_stop: 'Confirm stop', confirm_restart: 'Confirm restart', confirm_update_all: 'Confirm update all', admin_actions: 'Actions for admins only',visible_items:'Shown',collapsed_items:'Shown when collapsed'},
+  helpers: {device_id: 'Selects the Unraid server whose containers are shown. Defaults to the only server.', title: 'Custom card title. Defaults to “Docker containers”.', hide_stopped: 'Hides stopped stacks and containers. Default is off.', sort: 'Sorts the tiles by name or state. Default is name.', start_expanded: 'Shows the containers of every stack when loaded. Default is off.', columns: 'Sets the number of columns; auto adapts to the card width. Default is auto.', show_cpu_ram: 'Shows processor and memory in the sub-line of running containers; missing values are left out. Default is off.', confirm_stop: 'Asks before stopping. Default is on.', confirm_restart: 'Asks before restarting. Default is on.', confirm_update_all: 'Asks before “Update all”. Default is off.', admin_actions: 'Hides and blocks start, stop, restart and updates for users without admin rights; not a security boundary. Default is off.',visible_items:'Sections shown when expanded. Default: all, as before.',collapsed_items:'Values shown in one line below the header while collapsed. Default: none.'},anzeige:{summary:'Summary',stacks:'Stacks',containers:'Standalone containers'},kurz:{summary:'Started'},compact_label:'Key figures',
   texte: {sort_name: 'Name', sort_state: 'State', columns_auto: 'Auto', columns_1: '1', columns_2: '2', columns_3: '3', columns_4: '4',
    default_title: 'Docker containers', running_total: '{running} of {total} started', stack_count: '{running}/{total} started', stack_stopped: 'Stopped · 0/{total}',
    running: 'Started', stopped: 'Stopped', paused: 'Paused', unavailable: 'Unavailable', unknown: 'Unknown', starting: 'Starting', stopping: 'Stopping', failed: 'Failed',
@@ -2187,6 +2188,8 @@ function buschUnraidDockerModel(core,config){
  return model;
 }
 const BUSCH_UNRAID_DOCKER_ICONS={running:['mdi:play','success'],partial:['mdi:play','warning'],stopped:['mdi:stop','neutral'],paused:['mdi:pause','warning'],updating:['mdi:progress-download','warning'],starting:['mdi:play-circle-outline','warning'],stopping:['mdi:stop-circle-outline','warning'],failed:['mdi:alert-circle-outline','error'],unavailable:['mdi:alert-circle-outline','error']};
+// show_cpu_ram: nur vorhandene Werte, Formatierung wie die übrigen Kennzahlen (unraidZahl/unraidBytes).
+function buschUnraidDockerLast(row,locale){return [Number.isFinite(row.cpu)?unraidZahl(row.cpu,'%',locale):null,Number.isFinite(row.ram)?unraidBytes(row.ram,locale):null].filter(Boolean);}
 function buschUnraidDockerStatus(row,t,stackText,locale){
  const [icon,semantic]=BUSCH_UNRAID_DOCKER_ICONS[row.status]||['mdi:help-circle-outline','unknown'];
  let text;
@@ -2336,7 +2339,7 @@ class BuschUnraidDockerCard extends BuschUnraidBaseCard {
  _tile(row,t,stackText){
   const tile=buschUnraidNode('div',undefined,'tile '+row.type+(row.parent?' child':''));tile.dataset.key=row.key;
   const main=buschUnraidNode('button',undefined,'tile-main');main.type='button';main.dataset.key=row.key;main.dataset.focusKey='main';
-  const status=buschUnraidDockerStatus(row,t,stackText,this._hass?.locale?.language),label=[row.name,row.parent_name?t.in_stack.replace('{name}',row.parent_name):(row.type==='stack'?t.stack:''),status.text].filter(Boolean).join(', ');
+  const status=buschUnraidDockerStatus(row,t,stackText,this._hass?.locale?.language);if(this._config.show_cpu_ram&&row.type==='container'&&row.status==='running')status.text=[status.text,...buschUnraidDockerLast(row,this._hass?.locale?.language)].join(' · ');const label=[row.name,row.parent_name?t.in_stack.replace('{name}',row.parent_name):(row.type==='stack'?t.stack:''),status.text].filter(Boolean).join(', ');
   main.setAttribute('aria-label',label);main.setAttribute('aria-haspopup','menu');main.setAttribute('aria-expanded',String(this._menuKey===row.key));main.title=row.name;
   main.appendChild(unraidMedienTeil(this,'icon:'+row.key,{},row,row.type==='stack'?'mdi:docker':'mdi:cube-outline','tile-icon'));
   const text=buschUnraidNode('span',undefined,'tile-text'),name=buschUnraidNode('span',row.name,'tile-name');name.title=row.name;
@@ -2353,7 +2356,7 @@ class BuschUnraidDockerCard extends BuschUnraidBaseCard {
   const kachel=buschTexte(UNRAID_TILE_TEXTE,this._hass),darf=unraidDarf(this),fest=[this._config,this._menuKey,!!this._busy,this._error,t,stackText,this._eingeklappt,kachel,darf],zeilen=new Map(m.tiles.map(row=>[row.key,JSON.stringify(row)])),signature=JSON.stringify([{...m,tiles:null},[...this._toggled]])+[...zeilen.values()].join('\n');if(signature===this._renderSignature&&unraidGleich(fest,this._renderFest))return;unraidTeilEpoche(this,fest,this._renderFest);this._renderSignature=signature;this._renderFest=fest;
   const card=buschUnraidNode('ha-card');if(this._busy)card.setAttribute('aria-busy','true');
   // M49: a tile is built only when its row, open state or menu changed; otherwise a placeholder keeps the live tile.
-  const live=this.shadowRoot._unraidCard,altKacheln=live?._unraidKacheln,kachelFest=[t,stackText,!!this._busy,darf,this._hass?.locale?.language],gleichFest=unraidGleich(kachelFest,live?._unraidKachelFest),sigs=new Map();
+  const live=this.shadowRoot._unraidCard,altKacheln=live?._unraidKacheln,kachelFest=[t,stackText,!!this._busy,darf,this._hass?.locale?.language,!!this._config.show_cpu_ram],gleichFest=unraidGleich(kachelFest,live?._unraidKachelFest),sigs=new Map();
   // Kopf-Icon bewusst ohne .tile-icon: diese Klasse tragen nur die Rasterkacheln (Renderskript prüft sie einheitlich).
   // #643/7 [A-14]: Untertitel nur „x von y gestartet“, ohne angehängten Servernamen.
   const unterzeile=m.server&&!m.ambiguous&&this._zeigt('summary')?t.running_total.replace('{running}',m.running).replace('{total}',m.total):null;

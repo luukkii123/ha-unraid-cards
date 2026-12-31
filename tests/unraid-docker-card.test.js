@@ -181,7 +181,7 @@ test('Menüeintrag „Ausklappen“ klappt den Stack auf', async () => {
 test('Editor-Schema: Server-Auswahl, alle Felder mit Label und Helper in DE/EN, keine VM-/Alle-Apps-Option', () => {
   const l = load(), core = fixture();
   const schema = l.buschUnraidSchema(core, {}, 'docker');
-  same(schema.map((f) => f.name), ['device_id', 'title', 'visible_items', 'collapsed_items', 'hide_stopped', 'sort', 'start_expanded', 'columns', 'confirm_stop', 'confirm_restart', 'confirm_update_all', 'admin_actions']);
+  same(schema.map((f) => f.name), ['device_id', 'title', 'visible_items', 'collapsed_items', 'hide_stopped', 'sort', 'start_expanded', 'columns', 'show_cpu_ram', 'confirm_stop', 'confirm_restart', 'confirm_update_all', 'admin_actions']);
   same(schema[0].selector.select.options.map((o) => o.value), ['server']);
   for (const lang of ['de', 'en']) for (const f of schema) {
     assert.ok(l.TEXTE_BUSCH_UNRAID_DOCKER_CARD[lang].labels[f.name], `${lang} label ${f.name}`);
@@ -280,4 +280,63 @@ test('Docker: Menü ist geschlossen, bevor der Bestätigungsdialog erscheint', a
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(offenBeiDialog, false, 'Menü (z-index 100000) darf nicht über dem Dialog liegen');
   assert.equal(k.calls.length, 1);
+});
+
+// show_cpu_ram: CPU und Speicher je laufendem Container in der Unterzeile (Vorgabe aus).
+const MIB = 1048576;
+function mitMetriken() {
+  const core = fixture();
+  const sensor = (key, device, role, state) => core.entities.set(`sensor.${key}_${role}`, { entity_id: `sensor.${key}_${role}`, device_id: device, platform: 'unraid_ssh', config_entry_id: 'entry', domain: 'sensor', state: String(state), attributes: { config_entry_id: 'entry', kind: 'container', container_key: key, role }, registry: {} });
+  const lang = 'webserver-mit-einem-sehr-langen-namen-der-abgeschnitten-werden-muss';
+  sensor(lang, 'solo', 'cpu', 1.2); sensor(lang, 'solo', 'ram_used', 180 * MIB);
+  sensor('media', 'media', 'cpu', 12.6); // Speicher fehlt: nur er fällt weg
+  sensor('media-db', 'media', 'ram_used', 1.5 * 1024 * MIB); // CPU fehlt
+  sensor('media-worker', 'media', 'cpu', 5); sensor('media-worker', 'media', 'ram_used', 64 * MIB); // gestoppt
+  sensor('cache', 'paused', 'cpu', 5); sensor('cache', 'paused', 'ram_used', 64 * MIB); // pausiert
+  return { core, lang };
+}
+const statusTexte = (card) => Object.fromEntries(card.shadowRoot.querySelectorAll('.tile-main').map((b) => [b.dataset.key, b.querySelector('.tile-status-text').textContent]));
+
+test('show_cpu_ram: Vorgabe aus, Schema- und Texteintrag in DE/EN', () => {
+  const l = load(), { core } = mitMetriken();
+  assert.equal(l.BUSCH_UNRAID_DOCKER_DEFAULTS.show_cpu_ram, false);
+  assert.ok(l.buschUnraidSchema(core, {}, 'docker').some((f) => f.name === 'show_cpu_ram' && f.selector.boolean));
+  for (const lang of ['de', 'en']) {
+    assert.ok(l.TEXTE_BUSCH_UNRAID_DOCKER_CARD[lang].labels.show_cpu_ram, `${lang} label`);
+    assert.match(l.TEXTE_BUSCH_UNRAID_DOCKER_CARD[lang].helpers.show_cpu_ram, /\.$/, `${lang} helper`);
+  }
+});
+
+test('show_cpu_ram an: Unterzeile „Gestartet · CPU · Speicher“, fehlender Wert entfällt, Gestoppte und Stacks ohne Werte', () => {
+  const l = load(), { core, lang } = mitMetriken(), card = karte(l, core, { show_cpu_ram: true, start_expanded: true });
+  const s = statusTexte(card);
+  assert.equal(s['container:' + lang], 'Gestartet · 1 % · 180 MiB');
+  assert.equal(s['container:media'], 'Gestartet · 13 %');
+  assert.equal(s['container:media-db'], 'Gestartet · 1,5 GiB');
+  assert.equal(s['container:media-worker'], 'Gestoppt');
+  assert.equal(s['container:cache'], 'Pausiert');
+  assert.equal(s['stack:media'], '2/3 gestartet');
+  assert.match(card.shadowRoot.querySelectorAll('.tile-main').find((b) => b.dataset.key === 'container:' + lang).attributes['aria-label'], /Gestartet · 1 % · 180 MiB$/);
+});
+
+test('show_cpu_ram an, Englisch', () => {
+  const l = load('en'), { core, lang } = mitMetriken(), card = karte(l, core, { show_cpu_ram: true }, 'en');
+  assert.equal(statusTexte(card)['container:' + lang], 'Started · 1 % · 180 MiB');
+});
+
+test('show_cpu_ram aus (Wächter): Ausgabe unverändert, auch mit den alten show_cpu/show_ram', () => {
+  const l = load(), { core, lang } = mitMetriken();
+  const aus = karte(l, core), alt = karte(l, core, { show_cpu: true, show_ram: true }), ref = karte(l, fixture());
+  assert.equal(statusTexte(aus)['container:' + lang], 'Gestartet');
+  same(statusTexte(aus), statusTexte(ref)); same(statusTexte(alt), statusTexte(ref));
+  assert.equal(JSON.stringify(aus.shadowRoot.querySelectorAll('.tile').map((t) => t.dataset.key)), JSON.stringify(tiles(ref)));
+});
+
+test('show_cpu_ram: Umschalten wirkt sofort, ohne Umschalten behalten Kacheln ihren Text', () => {
+  const l = load(), { core, lang } = mitMetriken(), card = karte(l, core);
+  assert.equal(statusTexte(card)['container:' + lang], 'Gestartet');
+  card.setConfig({ device_id: 'server', show_cpu_ram: true });
+  assert.equal(statusTexte(card)['container:' + lang], 'Gestartet · 1 % · 180 MiB');
+  card.setConfig({ device_id: 'server', show_cpu_ram: false });
+  assert.equal(statusTexte(card)['container:' + lang], 'Gestartet');
 });

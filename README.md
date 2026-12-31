@@ -404,6 +404,7 @@ Untertitel nennt gestartete und alle Container.
 | `sort` | `name` \| `state` | `name` | Sortiert die Kacheln nach Name oder Zustand |
 | `start_expanded` | Wahrheitswert | `false` | Zeigt die Container jedes Stacks schon beim Laden |
 | `columns` | `auto` \| `1` … `4` | `auto` | Legt die Spaltenzahl fest; automatisch passt sie an die Kartenbreite an |
+| `show_cpu_ram` | Wahrheitswert | `false` | Zeigt in der Unterzeile laufender Container Prozessor und Speicher („Gestartet · 1 % · 180 MiB“); fehlt ein Wert, entfällt nur er; gestoppte Container und Stacks zeigen keine Werte |
 | `visible_items` | Liste | alle Abschnitte | Angezeigte Abschnitte: `summary`, `stacks`, `containers` |
 | `collapsed_items` | Liste | leer | Eingeklappt: `summary` („Gestartet 3/7“) |
 | `confirm_stop` | Wahrheitswert | `true` | Fragt vor dem Stoppen nach |
@@ -414,6 +415,13 @@ Untertitel nennt gestartete und alle Container.
 ```yaml
 type: custom:busch-unraid-docker-card
 hide_stopped: true
+```
+
+Mit Prozessor und Speicher je Container:
+
+```yaml
+type: custom:busch-unraid-docker-card
+show_cpu_ram: true
 ```
 
 Pausieren, Bearbeiten und Entfernen von Containern bietet die Karte nicht an:
