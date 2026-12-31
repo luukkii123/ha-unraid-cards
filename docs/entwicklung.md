@@ -173,6 +173,8 @@ Ergebnisse landen in `docs/render/ergebnis/` (nicht im Repo).
 
 ## Geprüft
 
+**01.01.2027 · 0.12.0, Prozessor und Speicher je Container (Tag `v0.12.0`)** — Option `show_cpu_ram` in der Docker-Karte, Vorgabe aus; Speicherwerte werden nach ihrer Einheit umgerechnet (VM-Karte zeigte „17,2 B“ statt GiB). 8 neue Node-Tests. Abschlusslauf `karten-20270101-001553-dd5443` 20/20 grün (702 Node-Tests, 1510 Bilder), `--beleg-pruefen` gleich (d2ff69e21519). Die eingeschaltete Option wurde mit einer Kopie des Renderskripts bei 320–1280 px hell und dunkel geprüft, der Abschlusslauf zeichnet sie nicht.
+
 **23.12.2026 · 0.11.0, Knopf „Jetzt aktualisieren“ (Tag `v0.11.0`)** — Option `show_refresh` in der Server-Karte, Vorgabe aus. 14 neue Node-Tests (`tests/aktualisieren.test.js`), `anzeige.py` mit fünf Zuständen des Knopfs bei 320/360/390/480/960. Abschlusslauf `karten-20261223-161231-a110ee` 20/20 grün (694 Node-Tests, 1510 Bilder), `--beleg-pruefen` gleich (ca18d8a135ef). Gegen Attrappen geprüft, die echte Integration erst nach der Installation.
 
 **17.12.2026 · 0.10.2, M55-Spielraum (Tag `v0.10.2`)** — geteilte Blöcke ohne Kommentare eingebettet, Zierlinien aus Kommentaren; acorn-AST vorher/nachher gleich bis auf Version (und Kernstempel). Abschlusslauf `karten-20261217-000912-75d7d6` 49/49 grün (1747 Node-Tests), `--beleg-pruefen` gleich (b28401b30b05); Bildvergleich Volllauf vorher `karten-20261216-222724-ae04f0` gegen nachher `karten-20261216-230140-beb75b`: 3055/3055 Bilder pixelgleich.
