@@ -1354,11 +1354,12 @@ for(const dictionary of [TEXTE_BUSCH_UNRAID_STACK_CARD,TEXTE_BUSCH_UNRAID_CONTAI
  * Picture URLs use safe browser image schemes; failed loads fall back to icon. */
 function buschMediaResolve(config={},metadata={},defaultIcon='mdi:devices'){return BuschUI.resolveMedia(config,metadata,defaultIcon);}
 function buschMedia(config,metadata,defaultIcon,className='card-icon'){return BuschUI.media(config,metadata,defaultIcon,className);}
-function buschUnraidMetricValue(entities,role){const values=entities.filter(e=>e.domain==='sensor'&&e.attributes.role===role);if(values.length!==1||!buschUnraidAvailable(values[0])||String(values[0].state).trim()==='')return null;const n=Number(values[0].state);return Number.isFinite(n)&&n>=0?n:null;}
+function buschUnraidMetricValue(entities,role,bytes){const values=entities.filter(e=>e.domain==='sensor'&&e.attributes.role===role);if(values.length!==1||!buschUnraidAvailable(values[0])||String(values[0].state).trim()==='')return null;const raw=Number(values[0].state),n=bytes&&Number.isFinite(raw)?unraidInBytes(values[0])??raw:raw;return Number.isFinite(n)&&n>=0?n:null;}
 function buschUnraidResources(entities,kind,running){
- const read=role=>running?buschUnraidMetricValue(entities,role):null,cpu=read('cpu'),used=read('ram_used'),allocated=kind==='vm'?read('ram_allocated'):null,ram=used??allocated;
+ // Byte-Rollen in der Einheit der Entität (GB, MiB …) lesen und in Byte umrechnen; die Funktion unraidInBytes steht weiter unten und wird erst zur Laufzeit gerufen.
+ const read=(role,bytes)=>running?buschUnraidMetricValue(entities,role,bytes):null,cpu=read('cpu'),used=read('ram_used',true),allocated=kind==='vm'?read('ram_allocated',true):null,ram=used??allocated;
  const ram_label=kind==='vm'&&used===null?'ram_allocated':kind==='vm'?'ram_used':'ram';
- const limit=kind==='vm'?(used!==null?allocated:read('ram_max')):read('ram_limit');
+ const limit=kind==='vm'?(used!==null?allocated:read('ram_max',true)):read('ram_limit',true);
  return {cpu,ram,ram_label,ram_total:limit>0?limit:null};
 }
 // sicht = {cpu,ram} aus der Anzeige der Karte (#642, _metrikSicht).
